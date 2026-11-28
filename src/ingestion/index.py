@@ -32,3 +32,21 @@ def index_chunks(chunks: list[Chunk], batch_size: int = 128) -> int:
         )
         total += len(batch)
     return total
+
+if __name__ == "__main__":
+    from .chunk import load_all_chunks
+
+    chunks = load_all_chunks()
+    print(f"Loaded {len(chunks)} chunks from {config.RAW_DIR}")
+
+    coll = get_collection()
+    existing_ids = set(coll.get(include=[])["ids"])
+    new_chunks = [c for c in chunks if c.chunk_id not in existing_ids]
+    print(f"{len(new_chunks)} new chunks to embed "
+          f"({len(chunks) - len(new_chunks)} already indexed, skipped)")
+
+    if new_chunks:
+        n = index_chunks(new_chunks)
+        print(f"Indexed (upserted) {n} chunks into collection '{config.COLLECTION_NAME}'")
+    else:
+        print("Nothing new to index.")

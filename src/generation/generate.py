@@ -123,13 +123,19 @@ def _call_llm(system: str, user: str) -> tuple[str, dict]:
 
     raise NotImplementedError(f"Provider {config.LLM_PROVIDER} not wired yet.")
 
-def answer(question: str, where: dict | None = None, mode: str = "free_form") -> QueryTrace:
+def answer(question: str, where: dict | None = None, mode: str = "free_form",
+           top_override: list[Candidate] | None = None) -> QueryTrace:
     trace = QueryTrace(question=question, answer="", sources=[])
 
-    with _Timer(trace.timings_ms, "retrieve"):
-        candidates = search(question, where=where)
-    with _Timer(trace.timings_ms, "rerank"):
-        top = rerank(question, candidates[:config.RERANK_INPUT])
+    if top_override is not None:
+        top = top_override
+        trace.timings_ms["retrieve"] = 0.0
+        trace.timings_ms["rerank"] = 0.0
+    else:
+        with _Timer(trace.timings_ms, "retrieve"):
+            candidates = search(question, where=where)
+        with _Timer(trace.timings_ms, "rerank"):
+            top = rerank(question, candidates[:config.RERANK_INPUT])
     trace.sources = top
 
     user_msg = build_user_message(question, top)
