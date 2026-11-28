@@ -13,8 +13,39 @@ sys.stdout.reconfigure(encoding="utf-8")
 from .. import config
 from ..retrieval.retriever import search, Candidate
 from ..retrieval.rerank import rerank
-from .prompt import SYSTEM_PROMPT, build_user_message
+from .prompt import SYSTEM_PROMPT, CITE_BY_ID_SYSTEM_PROMPT, REFUSAL, build_user_message
 
+import json
+import re as _re
+
+_JSON_BLOCK_RE = _re.compile(r"\{.*\}", _re.DOTALL)
+
+
+def _parse_cite_by_id(text: str, n_sources: int) -> dict | None:
+    """Extract and validate the cite-by-id JSON shape. Returns None if invalid."""
+    match = _JSON_BLOCK_RE.search(text)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+
+    if not isinstance(data, dict) or "refused" not in data or "claims" not in data:
+        return None
+    if not isinstance(data["refused"], bool) or not isinstance(data["claims"], list):
+        return None
+
+    for claim in data["claims"]:
+        if not isinstance(claim, dict) or "text" not in claim or "source_ids" not in claim:
+            return None
+        if not isinstance(claim["text"], str) or not isinstance(claim["source_ids"], list):
+            return None
+        for sid in claim["source_ids"]:
+            if not isinstance(sid, int) or not (1 <= sid <= n_sources):
+                return None
+
+    return data
 
 @dataclass
 class QueryTrace:
@@ -23,11 +54,12 @@ class QueryTrace:
     sources: list[Candidate]
     timings_ms: dict = field(default_factory=dict)
     tokens: dict = field(default_factory=dict)
+    refused: bool | None = None
+    claims: list[dict] | None = None
 
     @property
     def total_ms(self) -> float:
         return sum(self.timings_ms.values())
-
 
 class _Timer:
     def __init__(self, store: dict, key: str):
@@ -91,7 +123,7 @@ def _call_llm(system: str, user: str) -> tuple[str, dict]:
 
     raise NotImplementedError(f"Provider {config.LLM_PROVIDER} not wired yet.")
 
-def answer(question: str, where: dict | None = None) -> QueryTrace:
+def answer(question: str, where: dict | None = None, mode: str = "free_form") -> QueryTrace:
     trace = QueryTrace(question=question, answer="", sources=[])
 
     with _Timer(trace.timings_ms, "retrieve"):
@@ -101,11 +133,34 @@ def answer(question: str, where: dict | None = None) -> QueryTrace:
     trace.sources = top
 
     user_msg = build_user_message(question, top)
-    with _Timer(trace.timings_ms, "generate"):
-        text, usage = _call_llm(SYSTEM_PROMPT, user_msg)
 
-    trace.answer = text
-    trace.tokens = usage
+    if mode == "free_form":
+        with _Timer(trace.timings_ms, "generate"):
+            text, usage = _call_llm(SYSTEM_PROMPT, user_msg)
+        trace.answer = text
+        trace.tokens = usage
+
+    elif mode == "cite_by_id":
+        parsed = None
+        text, usage = "", {}
+        with _Timer(trace.timings_ms, "generate"):
+            for _ in range(2):  # initial attempt + one retry on invalid output
+                text, usage = _call_llm(CITE_BY_ID_SYSTEM_PROMPT, user_msg)
+                parsed = _parse_cite_by_id(text, n_sources=len(top))
+                if parsed is not None:
+                    break
+        trace.tokens = usage
+        if parsed is None:
+            trace.answer = "[INVALID_JSON_OUTPUT]"
+        else:
+            trace.refused = parsed["refused"]
+            trace.claims = parsed["claims"]
+            trace.answer = REFUSAL if parsed["refused"] else " ".join(
+                c["text"] for c in parsed["claims"]
+            )
+    else:
+        raise ValueError(f"Unknown mode: {mode}")
+
     return trace
 
 
