@@ -20,8 +20,8 @@ CL_BASE = "https://www.courtlistener.com/api/rest/v4"
 CL_COURT = "scotus"
 CL_ORDER_BY = "citeCount desc"   
 CL_SLEEP = 3.0                   
-CL_MAX_OPINIONS = 1              
-DEV_SLICE = 15                   
+CL_MAX_OPINIONS = 5              
+DEV_SLICE = 150                   
 
 #Embeddings (Hugging Face sentence-transformers)
 EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
