@@ -45,6 +45,10 @@ LLM_MODEL = os.environ.get("LLM_MODEL", "")
 LLM_MAX_TOKENS = 1024
 LLM_TEMPERATURE = 0.0
 
+#Judge (claim-level faithfulness scoring, kept on a separate model family)
+JUDGE_PROVIDER = os.environ.get("JUDGE_PROVIDER", "anthropic")
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-haiku-5-5")
+
 #Evaluation targets
 TARGETS = {
     "recall_at_1": 0.70,
