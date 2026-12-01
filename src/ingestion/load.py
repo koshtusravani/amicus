@@ -77,7 +77,9 @@ def _normalize_type(raw: str, per_curiam: bool) -> str:
         return "dissent"
     if "concur" in t:
         return "concurrence"
-    if any(k in t for k in ("lead", "majority", "combined")):
+    if "combined" in t:
+        return "combined"
+    if any(k in t for k in ("lead", "majority")):
         return "majority"
     return t or "opinion"
 
@@ -87,7 +89,9 @@ def _lead_first(opinions: list[dict]) -> list[dict]:
         t = (o.get("type") or "").lower()
         if o.get("per_curiam"):
             return 0
-        if any(k in t for k in ("lead", "majority", "combined")):
+        if "combined" in t:
+            return 5  # lowest priority: only used if nothing else is available
+        if any(k in t for k in ("lead", "majority")):
             return 1
         if "concur" in t:
             return 3
