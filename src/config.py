@@ -42,7 +42,7 @@ RERANK_INPUT = 20
 #Generation
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
-LLM_MAX_TOKENS = 1024
+LLM_MAX_TOKENS = 2048
 LLM_TEMPERATURE = 0.0
 
 #Judge (claim-level faithfulness scoring, kept on a separate model family)

@@ -4,6 +4,13 @@ Pull SCOTUS opinions from the CourtListener v4 API.
 I list SCOTUS clusters via the search API, then fetch the lead opinion's full
 text. Everything is cached under data/raw/scotus, and the loader is resumable:
 if I hit the rate limit it stops cleanly and re-running picks up where it left off.
+
+The loader also guards against the same case appearing under two different
+cluster_ids, which CourtListener occasionally does for older cases (a legacy
+combined-opinion entry alongside a properly split one). When that happens the
+loader keeps whichever version has richer opinion structure rather than
+whichever is encountered first, and removes the weaker version's cached file
+and indexed chunks automatically.
 """
 from __future__ import annotations
 import html as html_lib
@@ -16,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 from .. import config
+from .index import get_collection
 
 _HTML_FIELDS = ("html_with_citations", "html", "html_columbia",
                 "html_lawbox", "xml_harvard", "html_anon_2020")
@@ -101,6 +109,15 @@ def _lead_first(opinions: list[dict]) -> list[dict]:
     return sorted(opinions, key=rank)
 
 
+def _quality_score(type_strings: list[str]) -> tuple[int, int]:
+    # Higher is better. A record with more opinions ranks above one with
+    # fewer, and a lone combined-opinion blob ranks below any alternative
+    # that was not reduced to a single combined entry.
+    count = len(type_strings)
+    is_lone_combined = count == 1 and "combined" in (type_strings[0] or "").lower()
+    return (count, 0 if is_lone_combined else 1)
+
+
 def _build_record(res: dict) -> dict | None:
     cluster_id = res.get("cluster_id")
     if cluster_id is None:
@@ -137,6 +154,42 @@ def _build_record(res: dict) -> dict | None:
     }
 
 
+def _load_case_name_index() -> dict[str, tuple[int, tuple[int, int]]]:
+    # Maps case_name to (cluster_id, quality_score) for every record already
+    # cached on disk, so a case fetched under a second cluster_id in a later
+    # run can still be recognized as the same case.
+    index: dict[str, tuple[int, tuple[int, int]]] = {}
+    if not config.RAW_DIR.exists():
+        return index
+    for path in config.RAW_DIR.glob("*.json"):
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        name = rec.get("case_name")
+        if not name:
+            continue
+        types = [o.get("opinion_type", "") for o in rec.get("opinions", [])]
+        score = _quality_score(types)
+        cid = rec.get("cluster_id")
+        if name not in index or score > index[name][1]:
+            index[name] = (cid, score)
+    return index
+
+
+def _remove_stale_chunks(old_cluster_id: int) -> None:
+    try:
+        collection = get_collection()
+        prefix = f"{old_cluster_id}-"
+        all_ids = collection.get(include=[])["ids"]
+        stale_ids = [cid for cid in all_ids if cid.startswith(prefix)]
+        if stale_ids:
+            collection.delete(ids=stale_ids)
+            print(f"  removed {len(stale_ids)} stale Chroma chunks for cluster_id={old_cluster_id}")
+    except Exception as exc:
+        print(f"  warning: could not remove stale Chroma chunks for cluster_id={old_cluster_id}: {exc}")
+
+
 def fetch_scotus(n_clusters: int = config.DEV_SLICE) -> list[dict]:
     config.RAW_DIR.mkdir(parents=True, exist_ok=True)
     params = urllib.parse.urlencode(
@@ -144,23 +197,45 @@ def fetch_scotus(n_clusters: int = config.DEV_SLICE) -> list[dict]:
     )
     url = f"{config.CL_BASE}/search/?{params}"
 
+    case_name_index = _load_case_name_index()
     records: list[dict] = []
     while url and len(records) < n_clusters:
         page = _get(url)
         for res in page.get("results", []):
             if len(records) >= n_clusters:
                 break
+
+            cluster_id = res.get("cluster_id")
+            case_name = res.get("caseName", "")
+            cache = config.RAW_DIR / f"{cluster_id}.json" if cluster_id is not None else None
+            already_this_cluster = cache is not None and cache.exists()
+
+            if not already_this_cluster and case_name in case_name_index:
+                existing_cid, existing_score = case_name_index[case_name]
+                new_score = _quality_score([o.get("type", "") for o in res.get("opinions", [])])
+                if new_score <= existing_score:
+                    print(f"  skip (duplicate of cluster_id={existing_cid}): {case_name}")
+                    continue
+                print(f"  replacing weaker cluster_id={existing_cid} with cluster_id={cluster_id}: {case_name}")
+                old_path = config.RAW_DIR / f"{existing_cid}.json"
+                if old_path.exists():
+                    old_path.unlink()
+                _remove_stale_chunks(existing_cid)
+
             try:
                 rec = _build_record(res)
             except RateLimited as e:
                 print(f"\nHit the rate limit at {e}.")
                 print(f"Cached {len(records)} clusters this run. Re-run later to resume.")
                 return records
+
             if rec and rec["opinions"]:
                 (config.RAW_DIR / f"{rec['cluster_id']}.json").write_text(
                     json.dumps(rec, indent=2), encoding="utf-8"
                 )
                 records.append(rec)
+                types = [o["opinion_type"] for o in rec["opinions"]]
+                case_name_index[rec["case_name"]] = (rec["cluster_id"], _quality_score(types))
                 print(f"  [{len(records)}/{n_clusters}] {rec['case_name']} ({rec['year']})")
         url = page.get("next")
         time.sleep(config.CL_SLEEP)

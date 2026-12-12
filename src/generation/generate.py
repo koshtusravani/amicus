@@ -91,6 +91,7 @@ def _call_llm(system: str, user: str) -> tuple[str, dict]:
                 resp = client.models.generate_content(
                     model=config.LLM_MODEL, contents=user, config=cfg
                 )
+                print(f"    [debug] gemini finish_reason={resp.candidates[0].finish_reason}")
                 usage = {
                     "input": resp.usage_metadata.prompt_token_count,
                     "output": resp.usage_metadata.candidates_token_count,
@@ -145,6 +146,7 @@ def answer(question: str, where: dict | None = None, mode: str = "free_form",
             text, usage = _call_llm(SYSTEM_PROMPT, user_msg)
         trace.answer = text
         trace.tokens = usage
+        trace.refused = text.strip().startswith(REFUSAL[:30])
 
     elif mode == "cite_by_id":
         parsed = None

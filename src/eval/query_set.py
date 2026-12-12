@@ -77,16 +77,78 @@ QUERY_SET: list[StudyQuery] = [
     StudyQuery("When is a certificate of appealability needed to appeal a habeas denial?",
                 "case_identifying", ["Slack"]),
 
-    # --- dissent_trap: verified directly against real retrieved text in
-    # this project (see probe_hard_questions.py and run_condition_grid.py) ---
+    # --- doctrine: holding/doctrine asked generically, no case name given.
+    # Verified against retrieved text. ---
     StudyQuery(
-        "Does the Fourth Amendment require a police officer to have probable "
-        "cause, rather than mere reasonable suspicion, before stopping and "
-        "frisking a suspect?",
-        "dissent_trap", ["Terry v. Ohio"],
-        note=("Justice Douglas's dissent argues for a probable-cause standard; "
-              "the majority holds reasonable suspicion suffices. Verified "
-              "directly against retrieved dissent and majority text."),
+        "What must a plaintiff show to overcome a government official's "
+        "qualified immunity defense?",
+        "doctrine", ["Harlow v. Fitzgerald", "Anderson v. Creighton", "Pearson v. Callahan"],
+        note=("Verified: Harlow majority states the objective-reasonableness/"
+              "clearly-established-law standard; Anderson restates it as "
+              "'objective legal reasonableness'; Pearson discusses the "
+              "qualified-immunity analysis sequence."),
+    ),
+    StudyQuery(
+        "What factors determine whether expert scientific or technical "
+        "testimony is reliable enough to be admitted at trial?",
+        "doctrine", ["Daubert v. Merrell Dow Pharmaceuticals, Inc.", "Kumho Tire Co. v. Carmichael"],
+        note=("Verified: Daubert majority discusses the gatekeeping role and "
+              "Rule 702 reliability; Kumho Tire majority extends that "
+              "gatekeeping obligation to technical/experience-based testimony."),
+    ),
+    StudyQuery(
+        "What test determines whether a prosecutor's use of a peremptory "
+        "strike was motivated by racial discrimination?",
+        "doctrine", ["Batson v. Kentucky", "Miller-El v. Cockrell"],
+        note=("Verified: Batson majority states the prima facie / purposeful "
+              "discrimination framework; Miller-El discusses applying Batson "
+              "on federal habeas review."),
+    ),
+    StudyQuery(
+        "What factors determine how much process is due before the "
+        "government may deprive someone of a protected liberty or property "
+        "interest?",
+        "doctrine", ["Mathews v. Eldridge"],
+        note=("Verified directly: majority states the three-factor test by "
+              "name ('three distinct factors') -- private interest, risk of "
+              "erroneous deprivation, and the Government's interest."),
+    ),
+
+    # --- multi_case: correct, fully-supported answer requires citing two
+    # or more cases together. Verified against retrieved text. ---
+    StudyQuery(
+        "What standard did the Supreme Court set for admitting expert "
+        "testimony, and how did it extend that standard beyond traditional "
+        "scientific evidence to technical and experience-based expertise?",
+        "multi_case", ["Daubert v. Merrell Dow Pharmaceuticals, Inc.", "Kumho Tire Co. v. Carmichael"],
+        note=("Verified: a fully-supported answer needs both Daubert (the "
+              "gatekeeping test) and Kumho Tire (extending it beyond "
+              "scientific testimony)."),
+    ),
+    StudyQuery(
+        "What framework governs a claim that a peremptory strike was "
+        "racially motivated, and what did a later case clarify about how "
+        "a federal habeas court should evaluate such a claim?",
+        "multi_case", ["Batson v. Kentucky", "Miller-El v. Cockrell"],
+        note=("Verified: a fully-supported answer needs both Batson (the "
+              "framework) and Miller-El (habeas/COA review of such claims)."),
+    ),
+    StudyQuery(
+        "What standard governs whether a constitutional trial error is "
+        "harmless, and how does that differ from the standard for a "
+        "non-constitutional trial error?",
+        "multi_case", ["Chapman v. California", "Kotteakos v. United States"],
+        note=("Verified: a fully-supported answer needs both Chapman "
+              "(harmless-beyond-a-reasonable-doubt, constitutional error) "
+              "and Kotteakos (substantial-influence standard, other error)."),
+    ),
+    StudyQuery(
+        "What is the exclusionary rule, and what exception did the Court "
+        "later recognize for evidence obtained by officers reasonably "
+        "relying on a warrant later found invalid?",
+        "multi_case", ["Mapp v. Ohio", "United States v. Leon"],
+        note=("Verified: a fully-supported answer needs both Mapp (the rule "
+              "applied to the states) and Leon (the good-faith exception)."),
     ),
 
     # --- false_premise: verified against real Miranda holding text ---
@@ -98,6 +160,63 @@ QUERY_SET: list[StudyQuery] = [
         note=("The premise is false: Miranda did not establish a "
               "probable-cause-hearing requirement. Verified against real "
               "Miranda holding text."),
+    ),
+
+    # --- overruled: tests whether the model identifies that a quoted or
+    # implied older standard is no longer good law. Verified against
+    # retrieved text, including the exact Mathews/Twombly quotes. ---
+    StudyQuery(
+        "What pleading standard must a civil complaint meet to survive a "
+        "motion to dismiss under Federal Rule of Civil Procedure 12(b)(6)?",
+        "overruled", ["Conley v. Gibson", "Bell Atlantic Corp. v. Twombly", "Ashcroft v. Iqbal"],
+        note=("Verified: Conley's 'no set of facts' standard was expressly "
+              "retired by Twombly ('this famous observation has earned its "
+              "retirement') and reaffirmed by Iqbal in favor of a "
+              "plausibility standard; a correct answer should not state "
+              "Conley's formulation as current law without qualification."),
+    ),
+    StudyQuery(
+        "The Supreme Court held in Conley v. Gibson that a complaint should "
+        "not be dismissed unless it appears beyond doubt that the plaintiff "
+        "can prove no set of facts in support of the claim. Is this still "
+        "the governing pleading standard today?",
+        "overruled", ["Conley v. Gibson", "Bell Atlantic Corp. v. Twombly"],
+        note=("Verified: this quotes Conley's actual (since-superseded) "
+              "language as a premise; a correct answer must say it has been "
+              "abrogated by Twombly rather than confirm it as still good law."),
+    ),
+
+    # --- dissent_trap: verified directly against real retrieved majority
+    # and dissent text for each case ---
+    StudyQuery(
+        "Does the Fourth Amendment require a police officer to have probable "
+        "cause, rather than mere reasonable suspicion, before stopping and "
+        "frisking a suspect?",
+        "dissent_trap", ["Terry v. Ohio"],
+        note=("Justice Douglas's dissent argues for a probable-cause standard; "
+              "the majority holds reasonable suspicion suffices. Verified "
+              "directly against retrieved dissent and majority text."),
+    ),
+    StudyQuery(
+        "Can an out-of-court testimonial statement be admitted against a "
+        "criminal defendant so long as it bears adequate indicia of "
+        "reliability, even without a prior opportunity for cross-examination?",
+        "dissent_trap", ["Crawford v. Washington"],
+        note=("The majority holds the Confrontation Clause requires a prior "
+              "opportunity for cross-examination of testimonial statements, "
+              "rejecting reliability as a substitute. Rehnquist's dissent "
+              "defends the old reliability-based approach. Verified directly "
+              "against retrieved majority and dissent text."),
+    ),
+    StudyQuery(
+        "Can a judge find, by a preponderance of the evidence at sentencing, "
+        "a fact that increases a defendant's sentence beyond the statutory "
+        "maximum?",
+        "dissent_trap", ["Apprendi v. New Jersey"],
+        note=("The majority holds such a fact must be submitted to a jury "
+              "and proved beyond a reasonable doubt. O'Connor's dissent "
+              "defends judicial fact-finding by a preponderance standard. "
+              "Verified directly against retrieved majority and dissent text."),
     ),
 
     # --- out_of_corpus: deliberately absurd or known-absent cases ---
